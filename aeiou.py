@@ -67,9 +67,10 @@ class AEIOU(activity.Activity):
 
         # Create a canvas
         canvas = Gtk.DrawingArea()
-        width = Gdk.Screen.width()
-        height = int(Gdk.Screen.height())
-        canvas.set_size_request(width, height)
+        # Do not request the full screen size: together with the toolbar
+        # that minimum is taller than the display, so the window grows
+        # past the bottom of the screen and cannot shrink on resize.
+        canvas.set_size_request(1, 1)
         canvas.modify_bg(Gtk.StateType.NORMAL, Gdk.color_parse("#000000"))
         canvas.show()
         self.set_canvas(canvas)

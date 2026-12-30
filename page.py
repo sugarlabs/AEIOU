@@ -68,18 +68,15 @@ class Page():
         self._canvas.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self._canvas.add_events(Gdk.EventMask.BUTTON_RELEASE_MASK)
         self._canvas.connect("draw", self.__draw_cb)
+        self._canvas.connect("size-allocate", self._size_allocate_cb)
+        self._cardtype = 'alpha'
+        self._chrome_height = None
         self._canvas.connect("button-press-event", self._button_press_cb)
         self._canvas.connect("button-release-event", self._button_release_cb)
         self._canvas.connect("key_press_event", self._keypress_cb)
         self._width = Gdk.Screen.width()
         self._height = Gdk.Screen.height()
-        self._card_width = int((self._width / XDIM)) - GUTTER * 2
-        self._card_height = int((self._height - GRID_CELL_SIZE) / YDIM) \
-            - GUTTER * 2
-        self._grid_x_offset = int(
-            (self._width - XDIM * (self._card_width + GUTTER * 2)) / 2)
-        self._grid_y_offset = 0
-        self._scale = self._card_width / 80.
+        self._update_layout()
         self._sprites = Sprites(self._canvas)
         self.current_card = 0
         self._cards = []
@@ -115,6 +112,59 @@ class Page():
         self.load_level(os.path.join(self._lessons_path, 'alphabet' + '.csv'))
         self.new_page()
 
+    def _update_layout(self):
+        """Compute the card grid for the current self._width/height."""
+        self._card_width = int((self._width / XDIM)) - GUTTER * 2
+        self._card_height = int((self._height - GRID_CELL_SIZE) / YDIM) \
+            - GUTTER * 2
+        self._grid_x_offset = int(
+            (self._width - XDIM * (self._card_width + GUTTER * 2)) / 2)
+        self._grid_y_offset = 0
+        self._scale = self._card_width / 80.
+
+    def _background_pixbuf(self, width, height):
+        return svg_str_to_pixbuf(genblank(
+            width, height, (self._colors[0], self._colors[0])))
+
+    def _size_allocate_cb(self, canvas, allocation):
+        """Follow the canvas allocation, e.g. when the display is resized."""
+        width = allocation.width
+        height = allocation.height
+        if width <= 1 or height <= 1:
+            return
+        if self._chrome_height is None:
+            # Height of the toolbar above the canvas. The cards were
+            # always laid out for the whole screen, toolbar included.
+            self._chrome_height = max(0, Gdk.Screen.height() - height)
+        layout_height = height + self._chrome_height
+        bg_w, bg_h = self._my_canvas.get_dimensions()
+        if width == self._width and layout_height == self._height and \
+                (bg_w, bg_h) == (width, height):
+            return
+        size_changed = (width != self._width or layout_height != self._height)
+        self._width = width
+        self._height = layout_height
+        self._my_canvas.set_image(self._background_pixbuf(width, height))
+        if size_changed:
+            self._update_layout()
+            self._relayout_cards()
+        canvas.queue_draw()
+
+    def _relayout_cards(self):
+        """Rebuild cards and feedback images for the new layout."""
+        for sprite in self._cards + self._pictures:
+            sprite.hide()
+        self._cards = []
+        self._pictures = []
+        for sprite, path in ((self._smile, 'correct.png'),
+                             (self._frown, 'wrong.png')):
+            sprite.set_image(GdkPixbuf.Pixbuf.new_from_file_at_size(
+                os.path.join(self._activity.activity_path, 'images', path),
+                int(self._width / 2), int(self._height / 2)))
+            sprite.move((int(self._width / 4), int(self._height / 4)))
+            sprite.hide()
+        self.new_page(self._cardtype)
+
     def _hide_feedback(self):
         if hasattr(self, '_smile'):
             self._smile.hide()
@@ -126,6 +176,7 @@ class Page():
             GLib.source_remove(self.timeout)
             self.timeout = None
         self._hide_cards()
+        self._cardtype = cardtype
         if cardtype == 'alpha':
             self._alpha_cards()
         else:

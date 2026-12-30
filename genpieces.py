@@ -151,8 +151,18 @@ def genblank(w, h, colors, stroke_width=1.0):
     svg.set_scale(1)
     svg.set_colors(colors)
     svg.set_stroke_width(stroke_width)
-    svg_string = svg.header(int(w / 80), int(h / 60))
-    svg_string += svg.footer()
+    # Draw the background at exactly the requested size. Passing
+    # int(w / 80) as the scale made header() round both dimensions down
+    # to multiples of 80x60, and the card background rectangle is inset
+    # by a small margin, which left strips of the canvas uncovered.
+    w = max(1, int(w))
+    h = max(1, int(h))
+    svg_string = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'
+    svg_string += '<svg xmlns="http://www.w3.org/2000/svg" version="1.0" ' \
+        'width="%d" height="%d">\n' % (w, h)
+    svg_string += '<rect x="0" y="0" width="%d" height="%d" ' \
+        'style="fill:%s;stroke:none" />\n' % (w, h, colors[1])
+    svg_string += '</svg>\n'
     return svg_string
 
 
